@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpsDesk · 接口联调台（jQuery + Ajax）</title>
+<!--
+  ============================================================================
+  这个页面刻意不用 React：模拟"接手一套老系统，在原有 jQuery 页面上加功能"的场景。
+  技术点全部对应岗位要求里的「JavaScript / HTML / CSS + Ajax / jQuery」：
+    - $.ajax 的 GET / POST、dataType: json、错误回调、超时处理
+    - 表单序列化、按钮 loading 态、结果渲染与转义
+    - 直接调用本项目真实存在的 REST 接口
+  ============================================================================
+-->
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<style>
+  :root {
+    --ink: #16233a; --sub: #66758c; --line: #dfe6f0; --bg: #f6f9fd;
+    --brand: #0f6fbd; --ok: #12855c; --err: #c02b4b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 20px 60px; background: var(--bg); color: var(--ink);
+    font: 14px/1.65 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p.lead { color: var(--sub); margin: 0 0 20px; font-size: 12.5px; }
+  .panel {
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 8px 20px rgba(22,35,58,.05);
+  }
+  .panel h2 { font-size: 14px; margin: 0 0 4px; }
+  .panel .hint { color: var(--sub); font-size: 11.5px; margin: 0 0 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button {
+    font: inherit; font-size: 12.5px; padding: 7px 13px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--ink); transition: .15s;
+  }
+  button:hover { border-color: var(--brand); color: var(--brand); }
+  button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  button.primary:hover { filter: brightness(1.08); color: #fff; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  select {
+    font: inherit; font-size: 12.5px; padding: 6px 8px; border: 1px solid var(--line);
+    border-radius: 8px; background: #fff; color: var(--ink);
+  }
+  pre {
+    margin: 12px 0 0; padding: 12px 14px; border-radius: 10px; background: #0d1727; color: #d7e3f5;
+    font: 11.5px/1.7 ui-monospace, Consolas, Menlo, monospace; overflow: auto; max-height: 340px;
+  }
+  .tag {
+    display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11px;
+    border: 1px solid var(--line); color: var(--sub); margin-left: 6px;
+  }
+  .tag.ok { color: var(--ok); border-color: #b7e3d1; background: #eefaf4; }
+  .tag.err { color: var(--err); border-color: #f2c2cd; background: #fdf0f2; }
+  .kv { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 10px; }
+  .kv div { font-size: 11.5px; color: var(--sub); }
+  .kv b { display: block; font-size: 18px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  footer { color: var(--sub); font-size: 11px; text-align: center; margin-top: 22px; }
+  a { color: var(--brand); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>接口联调台 <span class="tag">jQuery 3.7 + $.ajax</span></h1>
+  <p class="lead">
+    这是 OpsDesk 的"老系统改造"演示页：不依赖 React，纯 HTML + jQuery 调真实后端接口。
+    适合演示「在原有 jQuery 页面上加功能」以及 Ajax 的完整错误处理链路。
+  </p>
+
+  <div class="panel">
+    <h2>1. 健康检查 <code>GET /api/health</code></h2>
+    <p class="hint">点击后发起 Ajax 请求，测量往返耗时并展示服务端返回的运行时信息。</p>
+    <div class="row">
+      <button class="primary" id="btn-health">发起探活</button>
+      <span id="health-tag"></span>
+    </div>
+    <div class="kv" id="health-kv"></div>
+    <pre id="health-out">// 响应将显示在这里</pre>
+  </div>
+
+  <div class="panel">
+    <h2>2. 服务端指标复核 <code>POST /api/metrics</code></h2>
+    <p class="hint">提交一份工单快照，让服务端重算 SLA 达成率与 MTTR，验证前后端口径是否一致。</p>
+    <div class="row">
+      <button class="primary" id="btn-metrics">提交复核</button>
+      <label class="hint" style="margin:0">
+        工单数量
+        <select id="ticket-count">
+          <option value="3">3 条</option>
+          <option value="6" selected>6 条</option>
+          <option value="12">12 条</option>
+        </select>
+      </label>
+      <span id="metrics-tag"></span>
+    </div>
+    <pre id="metrics-out">// 响应将显示在这里</pre>
+  </div>
+
+  <div class="panel">
+    <h2>3. 工单状态机校验 <code>POST /api/ticket-transition</code></h2>
+    <p class="hint">试着选一个非法流转（例如「已关闭 → 处理中」），服务端会返回拒绝原因。</p>
+    <div class="row">
+      <select id="from">
+        <option value="submitted">待受理</option>
+        <option value="assigned">已指派</option>
+        <option value="developing">处理中</option>
+        <option value="verifying">待验证</option>
+        <option value="closed" selected>已关闭</option>
+      </select>
+      <span>→</span>
+      <select id="to">
+        <option value="assigned">已指派</option>
+        <option value="developing" selected>处理中</option>
+        <option value="closed">已关闭</option>
+      </select>
+      <button class="primary" id="btn-transition">校验</button>
+      <span id="transition-tag"></span>
+    </div>
+    <pre id="transition-out">// 响应将显示在这里</pre>
+  </div>
+
+  <footer>
+    OpsDesk · 该页面位于 <code>public/legacy-demo.html</code>，部署后访问
+    <code>/legacy-demo.html</code> 即可 · <a href="/">返回主应用</a>
+  </footer>
+</div>
+
+<script>
+$(function () {
+
+  /* 统一渲染：转义后写入 <pre>，避免 XSS（老项目里最常见的漏洞） */
+  function render($target, data) {
+    var text = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+    $target.text(text.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+  }
+
+  function tag($el, ok, text) {
+    $el.attr('class', 'tag ' + (ok ? 'ok' : 'err')).text(text);
+  }
+
+  /* 统一的 Ajax 封装：超时、错误分类、按钮 loading */
+  function ajax(opts) {
+    var $btn = opts.$btn;
+    $btn.prop('disabled', true);
+    var label = $btn.text();
+    $btn.text('请求中…');
+
+    return $.ajax({
+      url: opts.url,
+      method: opts.method || 'GET',
+      data: opts.data ? JSON.stringify(opts.data) : undefined,
+      contentType: opts.data ? 'application/json; charset=utf-8' : undefined,
+      dataType: 'json',
+      timeout: 8000
+    }).always(function () {
+      $btn.prop('disabled', false).text(label);
+    });
+  }
+
+  /* ------------------------------ 1. 健康检查 ----------------------------- */
+  $('#btn-health').on('click', function () {
+    var t0 = window.performance ? performance.now() : Date.now();
+    ajax({ url: '/api/health', $btn: $(this) })
+      .done(function (data) {
+        var ms = Math.round((window.performance ? performance.now() : Date.now()) - t0);
+        tag($('#health-tag'), !!data.ok, data.ok ? ('正常 · ' + ms + 'ms') : '异常');
+        $('#health-kv').html(
+          '<div><b>' + ms + '</b>往返耗时 ms</div>' +
+          '<div><b>' + (data.uptimeSec || 0) + '</b>进程存活 秒</div>' +
+          '<div><b>' + (data.env || '-') + '</b>运行环境</div>' +
+          '<div><b>v' + (data.version || '-') + '</b>版本</div>'
+        );
+        render($('#health-out'), data);
+      })
+      .fail(function (xhr, status) {
+        tag($('#health-tag'), false, status === 'timeout' ? '请求超时' : ('失败 ' + xhr.status));
+        render($('#health-out'), '请求失败：status=' + status + '，HTTP ' + xhr.status +
+          '\n\n提示：请确认服务已启动（npm run dev），且不是直接双击打开本地 html 文件。');
+      });
+  });
+
+  /* ------------------------------ 2. 指标复核 ----------------------------- */
+  function sampleTickets(n) {
+    var now = Date.now(), list = [], H = 3600e3;
+    for (var i = 0; i < n; i++) {
+      var priority = ['P1', 'P2', 'P3', 'P4'][i % 4];
+      var slaHours = { P1: 4, P2: 8, P3: 24, P4: 72 }[priority];
+      var created = now - (6 + i * 5) * H;
+      var closed = i % 3 === 0 ? now - (3 + i) * H : null;
+      list.push({
+        id: 'tk-legacy-' + i,
+        code: 'SIM-' + String(i + 1).padStart(3, '0'),
+        kind: ['requirement', 'incident', 'change'][i % 3],
+        title: '模拟工单 ' + (i + 1),
+        description: 'jQuery 页面提交的模拟数据',
+        status: closed ? 'closed' : (i % 2 ? 'developing' : 'assigned'),
+        priority: priority,
+        requester: '联调台',
+        assignee: '王静',
+        createdAt: new Date(created).toISOString(),
+        dueAt: new Date(created + slaHours * H).toISOString(),
+        updatedAt: new Date(closed || created + H).toISOString(),
+        closedAt: closed ? new Date(closed).toISOString() : undefined,
+        timeline: []
+      });
+    }
+    return list;
+  }
+
+  $('#btn-metrics').on('click', function () {
+    var count = parseInt($('#ticket-count').val(), 10);
+    ajax({ url: '/api/metrics', method: 'POST', data: { tickets: sampleTickets(count) }, $btn: $(this) })
+      .done(function (data) {
+        if (!data.ok) { tag($('#metrics-tag'), false, data.error || '失败'); return; }
+        var m = data.metrics;
+        tag($('#metrics-tag'), true, '复核完成');
+        render($('#metrics-out'), {
+          计算方: data.computedBy,
+          工单总数: m.total,
+          在办: m.open,
+          已关闭: m.closed,
+          已超期: m.breached,
+          'SLA 达成率(%)': m.slaRate,
+          '平均解决时长(h)': m.mttrHours,
+          按类型: m.byKind,
+          按优先级: m.byPriority
+        });
+      })
+      .fail(function (xhr, status) {
+        tag($('#metrics-tag'), false, '失败 ' + xhr.status);
+        render($('#metrics-out'), xhr.responseText || ('请求失败：' + status));
+      });
+  });
+
+  /* ---------------------------- 3. 状态机校验 ----------------------------- */
+  $('#btn-transition').on('click', function () {
+    ajax({
+      url: '/api/ticket-transition',
+      method: 'POST',
+      data: { from: $('#from').val(), to: $('#to').val(), actor: '联调台', priority: 'P3' },
+      $btn: $(this)
+    })
+      .done(function (data) {
+        tag($('#transition-tag'), !!data.allowed, data.allowed ? '服务端允许' : '服务端拒绝');
+        render($('#transition-out'), data);
+      })
+      .fail(function (xhr, status) {
+        tag($('#transition-tag'), false, '请求异常 ' + xhr.status);
+        render($('#transition-out'), xhr.responseText || ('请求失败：' + status));
+      });
+  });
+});
+</script>
+</body>
+</html>
