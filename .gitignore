@@ -29,3 +29,5 @@ dotnet/**/app.db
 # vercel
 .vercel
 dotnet/**/*.db
+
+.vercel

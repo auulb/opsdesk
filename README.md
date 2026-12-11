@@ -6,6 +6,16 @@
 > **零数据库成本**：数据落在浏览器 localStorage，克隆下来就能跑，部署到 Vercel 即得公网地址。
 > 同时附带 **SQL Server 存储过程/触发器/函数** 与 **ASP.NET Core 8** 两个真实后端实现。
 
+**在线演示**：https://opsdesk-jet.vercel.app ｜ **源码**：https://github.com/auulb/opsdesk
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/auulb/opsdesk)
+
+```
+Next.js 15 · React 19 · TypeScript · Route Handlers · 零数据库依赖（localStorage）
+ASP.NET Core 8 · EF Core · SQL Server（5 存储过程 / 6 触发器 / 4 函数）
+Bash 运维脚本 · jQuery + Ajax 联调页
+```
+
 ---
 
 ## 1. 这个项目在解决什么问题
