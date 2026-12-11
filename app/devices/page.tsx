@@ -57,7 +57,7 @@ export default function DevicesPage() {
         </div>
       </div>
 
-      <div className="grid g4">
+      <div className="grid g5">
         <Card>
           <div className="stat-inline">
             <div>
@@ -186,12 +186,15 @@ export default function DevicesPage() {
                         <select
                           className="select"
                           style={{ width: 'auto', padding: '3px 6px', fontSize: 11 }}
-                          value={d.status}
+                          value=""
                           onChange={(e) => {
-                            setDeviceStatus(d.id, e.target.value as DeviceStatus);
-                            toast(`${d.code} 状态已更新`);
+                            if (!e.target.value) return;
+                            const next = e.target.value as DeviceStatus;
+                            setDeviceStatus(d.id, next);
+                            toast(`${d.code} 状态已更新为「${DEVICE_STATUS_LABEL[next]}」`);
                           }}
                         >
+                          <option value="">变更</option>
                           {(Object.keys(DEVICE_STATUS_LABEL) as DeviceStatus[]).map((s) => (
                             <option key={s} value={s}>
                               {DEVICE_STATUS_LABEL[s]}
