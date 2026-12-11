@@ -25,9 +25,7 @@ Thumbs.db
 dotnet/**/bin
 dotnet/**/obj
 dotnet/**/app.db
-
-# vercel
-.vercel
 dotnet/**/*.db
 
+# vercel
 .vercel
